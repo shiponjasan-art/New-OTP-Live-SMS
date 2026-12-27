@@ -642,23 +642,38 @@ export function assignNextNumberFromRange(
   rangeId: string,
   userInfo: { telegramId: number; username?: string; firstName?: string }
 ): { number: PhoneNumberRecord; range: NumberRange; user: BotUser } | null {
+  const res = assignNextNumbersFromRange(rangeId, userInfo, 1);
+  if (!res || res.numbers.length === 0) return null;
+  return { number: res.numbers[0], range: res.range, user: res.user };
+}
+
+export function assignNextNumbersFromRange(
+  rangeId: string,
+  userInfo: { telegramId: number; username?: string; firstName?: string },
+  count = 3
+): { numbers: PhoneNumberRecord[]; range: NumberRange; user: BotUser } | null {
   const range = getRangeById(rangeId);
   if (!range) return null;
-  const available = storeData.numbers.find((n) => n.rangeId === rangeId && n.status === 'available');
-  if (!available) return null;
+  const maxCount = Math.max(1, Math.min(20, Math.floor(count)));
+  const available = storeData.numbers
+    .filter((n) => n.rangeId === rangeId && n.status === 'available')
+    .slice(0, maxCount);
+  if (available.length === 0) return null;
 
   const user = upsertBotUser(userInfo);
   const now = new Date().toISOString();
-  available.status = 'assigned';
-  available.assignedToTelegramId = user.telegramId;
-  available.assignedToUsername = user.username || user.firstName;
-  available.assignedAt = now;
-  user.numbersTaken += 1;
+  for (const item of available) {
+    item.status = 'assigned';
+    item.assignedToTelegramId = user.telegramId;
+    item.assignedToUsername = user.username || user.firstName;
+    item.assignedAt = now;
+  }
+  user.numbersTaken += available.length;
   user.lastActiveAt = now;
 
   saveStore();
   emitEvent({ type: 'state_changed', timestamp: now });
-  return { number: available, range, user };
+  return { numbers: available, range, user };
 }
 
 // Record OTP arrival (strict reward ONLY when valid OTP code arrives!)

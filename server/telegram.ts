@@ -1,5 +1,5 @@
 import {
-  assignNextNumberFromRange,
+  assignNextNumbersFromRange,
   botRuntimeState,
   createWithdrawalRequest,
   emitEvent,
@@ -413,11 +413,15 @@ async function handleIncomingUpdate(update: Record<string, unknown>): Promise<vo
 
     if (data.startsWith('range:')) {
       const rangeId = data.slice('range:'.length);
-      const assigned = assignNextNumberFromRange(rangeId, {
-        telegramId: callback.from.id,
-        username: callback.from.username,
-        firstName: callback.from.first_name,
-      });
+      const assigned = assignNextNumbersFromRange(
+        rangeId,
+        {
+          telegramId: callback.from.id,
+          username: callback.from.username,
+          firstName: callback.from.first_name,
+        },
+        3
+      );
       if (!assigned) {
         await sendTelegramMessage(
           chatId,
@@ -433,18 +437,27 @@ async function handleIncomingUpdate(update: Record<string, unknown>): Promise<vo
 
       const prefs = getPreferences();
       const rate = assigned.range.rewardPerOtp;
+      const numberLines = assigned.numbers
+        .map((n, idx) => `${idx + 1}. <code>${escapeHtml(n.number)}</code>`)
+        .join('\n');
+      const partialNote =
+        assigned.numbers.length < 3
+          ? `\n<i>(এই রেঞ্জে এই মুহূর্তে ${assigned.numbers.length}টি ফ্রি নাম্বার ছিল)</i>\n`
+          : '';
+
       await sendTelegramMessage(
         chatId,
-        `<b>📲 Number Assigned</b>\n` +
+        `<b>📲 ${assigned.numbers.length} Numbers Assigned</b>\n` +
           `Range: <b>${escapeHtml(assigned.range.name)}</b>\n` +
-          `Number: <code>${escapeHtml(assigned.number.number)}</code>\n` +
-          `Reward: <b>${escapeHtml(prefs.currencySymbol)}${rate.toFixed(2)}</b> (only if OTP arrives)\n\n` +
-          `OTP কোড এলে এই চ্যাটে অটো ফরওয়ার্ড হবে। কোড না এলে কোনো টাকা যোগ হবে না।`,
+          `Reward: <b>${escapeHtml(prefs.currencySymbol)}${rate.toFixed(2)}</b> / OTP (only if OTP arrives)\n\n` +
+          `${numberLines}\n` +
+          partialNote +
+          `\nOTP কোড এলে এই চ্যাটে অটো ফরওয়ার্ড হবে। কোড না এলে কোনো টাকা যোগ হবে না।`,
         {
           reply_markup: {
             inline_keyboard: [
               [
-                { text: '🔄 Another Number', callback_data: `range:${rangeId}` },
+                { text: '🔄 Next 3 Numbers', callback_data: `range:${rangeId}` },
                 { text: '📋 All Ranges', callback_data: 'list_ranges' },
               ],
               [{ text: '💰 Check Balance', callback_data: 'check_balance' }],
